@@ -5,6 +5,7 @@ import {
   ATTACK_CARDS,
   DEFENSE_CARDS,
   SCHOOL_ICONS,
+  formatExchangeFollowups,
   formatExchangeMath,
   mathFromPayload,
   type PowerValue,
@@ -569,6 +570,12 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
           const adv = last.advantage_after ? nameFor(last.advantage_after as Seat) : "None";
           const math = mathFromPayload(last);
           const lines = math ? formatExchangeMath(math) : null;
+          const followups = formatExchangeFollowups(
+            Array.isArray(last.followups) ? last.followups : [],
+            Number(last.retaliation_to_attacker),
+            atk,
+            atkSeat === session.seat,
+          );
           return (
             <div className="result">
               <div className="public" aria-live="polite">
@@ -581,21 +588,14 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
                   {String(last.defense_power)} · {String(last.prevention)} prevention
                 </p>
                 <p>
-                  {def} loses {String(last.damage_to_defender)} HP.
-                  {last.retaliation_to_attacker
-                    ? ` ${atk} loses ${String(last.retaliation_to_attacker)} HP to Reversal.`
-                    : ""}{" "}
-                  Advantage · {adv}.
-                  {Array.isArray(last.followups)
-                    ? ` ${(last.followups as string[]).join(" ")}`
-                    : ""}
+                  {defSeat === session.seat ? "You lose" : `${def} loses`} {String(last.damage_to_defender)} HP.
+                  {" "}Advantage · {adv}. {followups}
                 </p>
                 {lines && (
                   <div className="math-breakdown" aria-label="Resolution math">
                     <p>{lines.incoming}</p>
                     <p>{lines.prevention}</p>
                     <p>{lines.damage}</p>
-                    {lines.retaliation && <p>{lines.retaliation}</p>}
                     {lines.store && <p>{lines.store}</p>}
                   </div>
                 )}

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
-import { ATTACK_CARDS,DEFENSE_CARDS,SCHOOL_ICONS,formatExchangeMath,mathFromPayload,type AttackSpell,type DefenseSpell,type PowerValue } from "@/lib/rules";
+import { ATTACK_CARDS,DEFENSE_CARDS,SCHOOL_ICONS,formatExchangeFollowups,formatExchangeMath,mathFromPayload,type AttackSpell,type DefenseSpell,type PowerValue } from "@/lib/rules";
 import { actor,botView,canBoost,other,powers,school,step,BOT_VERSION,type Move,type Policy } from "@/lib/solo/game";
 import { createArchive,publicArchive,restore,type SavedGame } from "@/lib/solo/archive";
 import { load,save,savedGames,upload } from "@/lib/solo/storage";
@@ -17,11 +17,12 @@ export function SoloDuelBoard(){
   const [inspect,setInspect]=useState(false);
   const [thinking,setThinking]=useState(false);
   const [error,setError]=useState("");
-  const [sync,setSync]=useState("");
+  const [uploadingId,setUploadingId]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
   const [ready,setReady]=useState(false);
   const [history,setHistory]=useState<SavedGame[]>([]);
   const syncing=useRef(false);
+  const flushRequested=useRef(false);
   const current=useRef<SavedGame|null>(null);
   const state=useMemo(()=>game?restore(game.archive):null,[game]);
   useEffect(()=>{const stored=load();setGame(stored);current.current=stored;setHistory(savedGames());setReady(true);},[]);
@@ -41,20 +42,30 @@ export function SoloDuelBoard(){
     }catch{setError("That move is no longer available. Choose again.");}
   },[]);
   const flush=useCallback(async()=>{
-    if(syncing.current)return;syncing.current=true;
+    if(syncing.current){flushRequested.current=true;return;}
+    syncing.current=true;
     try{
-      const active=current.current;
-      // Include the in-memory game even if localStorage hit quota.
-      const queue=savedGames().filter(g=>g.archive.id!==active?.archive.id);if(active)queue.unshift(active);
-      for(const item of queue){
-        if(item.uploaded||restore(item.archive).phase!=="finished")continue;
-        setSync("Uploading completed game…");const saved=await upload(item);
-        if(saved&&current.current?.archive.id===saved.archive.id){current.current=saved;setGame(saved);}
-      }
-      setHistory(savedGames());
-      setSync(current.current?.uploaded?"Saved to Supabase.":"");
-    }catch(e){setSync(e instanceof Error?e.message:"Upload failed; the local copy is retained.");}
-    finally{syncing.current=false;}
+      do{
+        flushRequested.current=false;
+        const active=current.current;
+        // Include the in-memory game even if localStorage hit quota.
+        const queue=savedGames().filter(g=>g.archive.id!==active?.archive.id);
+        if(active)queue.unshift(active);
+        for(const item of queue){
+          if(item.uploaded||restore(item.archive).phase!=="finished")continue;
+          setUploadingId(item.archive.id);
+          try{
+            const saved=await upload(item);
+            if(saved&&current.current?.archive.id===saved.archive.id){current.current=saved;setGame(saved);}
+          }catch{
+            // This game stays queued for retry. Continue with the other games.
+          }finally{
+            setUploadingId(null);
+          }
+        }
+        setHistory(savedGames());
+      }while(flushRequested.current);
+    }finally{syncing.current=false;}
   },[]);
   useEffect(()=>{
     if(!ready)return;
@@ -82,7 +93,7 @@ export function SoloDuelBoard(){
     if(seed>0xffffffff){setError("Seed must be at most 4294967295.");return;}
     try{
       const next:SavedGame={archive:createArchive(crypto.randomUUID(),testerId(),seed,policy),uploadToken:newReconnectToken(),uploaded:false};
-      persist(next);setError("");setSync("");setBoost(false);setInspect(false);setSpell("Full");setPower(5);
+      persist(next);setError("");setBoost(false);setInspect(false);setSpell("Full");setPower(5);
     }catch{setError("This browser must allow local storage to start a resumable game.");}
   }
   function download(){
@@ -97,6 +108,8 @@ export function SoloDuelBoard(){
   const cards=state?.phase==="defend"?DEFENSE_CARDS:ATTACK_CARDS;
   const selected=cards.find(c=>c.name===spell)||cards[0];
   const last=state?.last;
+  const declaredSchool=state?.phase==="defend"&&state.attacker==="B"?school(state):null;
+  const savedLocally=game&&history.some(saved=>saved.archive.id===game.archive.id&&saved.archive.actions.length===game.archive.actions.length);
   return <div className="solo-page">
     <div className="preview-bar"><Link href="/">Home</Link><span>Single-player playtest</span><button onClick={download} disabled={!game}>Download replay</button></div>
     <details className="solo-setup" open={!game||state?.phase==="finished"}>
@@ -116,17 +129,17 @@ export function SoloDuelBoard(){
       <div className="health" aria-label="Wizard health">
         <div>
           <span className="seat-name">You{state.advantage==="A"&&<span className="advantage-diamond" title="Has Advantage" aria-label="Has Advantage">◆</span>}</span>
-          <strong>{me!.health} HP</strong>
+          <strong>{Math.max(0,me!.health)} HP</strong>
         </div>
         <div>
           <span className="seat-name">AI · {game.archive.policy}{state.advantage==="B"&&<span className="advantage-diamond" title="Has Advantage" aria-label="Has Advantage">◆</span>}</span>
-          <strong>{opponent!.health} HP</strong>
+          <strong>{Math.max(0,opponent!.health)} HP</strong>
         </div>
       </div>
       <div className="heading"><h2 aria-live="polite">{state.phase==="finished"?(state.winner==="draw"?"Draw":state.winner==="A"?"You win":"AI wins"):state.phase==="reveal"?"Exchange resolved":state.phase==="bid"?"Choose an opening bid":thinking?"AI is thinking…":humanTurn?(state.phase==="refresh"?"Refresh or keep Advantage":state.phase==="attack"?"Your attack":"Your defense"):"Waiting for AI"}</h2>
       {!["finished","reveal","bid"].includes(state.phase)&&<button className="utility" aria-expanded={inspect} onClick={()=>setInspect(!inspect)}>Inspect</button>}</div>
+      {declaredSchool&&<p className="public" role="status">Declared school <strong>{declaredSchool}</strong></p>}
       {inspect&&<div className="public">
-        {state.phase==="defend"&&state.attacker==="B"&&<p>Declared school <strong>{school(state)}</strong></p>}
         <p>AI available power: <strong>{powers(opponent!).join(" – ")||"none"}</strong></p>
         <p>AI stored damage: {opponent!.storedDamage} · Next attack bonus: {opponent!.nextAttackBonus} · Next defense bonus: {opponent!.nextDefenseBonus}</p>
         <p>Your stored damage: {me!.storedDamage} · Next attack bonus: {me!.nextAttackBonus} · Next defense bonus: {me!.nextDefenseBonus}</p>
@@ -165,18 +178,24 @@ export function SoloDuelBoard(){
         return <div className="result public" aria-live="polite">
           <p>{atk} (attack): {last.attack_spell} @ {last.attack_power} · {last.incoming_damage} incoming damage</p>
           <p>{def} (defense): {last.defense_spell} @ {last.defense_power} · {last.prevention} prevention</p>
-          <p>{def} loses {last.damage_to_defender} HP.{last.retaliation_to_attacker?` ${atk} loses ${last.retaliation_to_attacker} HP to Reversal.`:""} Advantage · {adv}. {last.followups.join(" ")}</p>
+          <p>{last.defender_seat==="A"?"You lose":"AI loses"} {last.damage_to_defender} HP. Advantage · {adv}. {formatExchangeFollowups(last.followups,last.retaliation_to_attacker,atk,last.attacker_seat==="A")}</p>
           {lines&&<div className="math-breakdown" aria-label="Resolution math">
             <p>{lines.incoming}</p>
             <p>{lines.prevention}</p>
             <p>{lines.damage}</p>
-            {lines.retaliation&&<p>{lines.retaliation}</p>}
             {lines.store&&<p>{lines.store}</p>}
           </div>}
         </div>;
       })()}
       {state.phase==="reveal"&&<button className="main-action" onClick={()=>commit({kind:"continue"})}>Next exchange</button>}
-      {state.phase==="finished"&&<div className="public"><p role="status">{sync||(game.uploaded?"Saved to Supabase.":"Waiting to upload completed game…")}</p>{!game.uploaded&&<button className="utility" onClick={()=>void flush()}>Retry upload</button>}<button className="utility" onClick={download}>Download completed game</button></div>}
+      {state.phase==="finished"&&<div className="public">
+        <p role="status">{game.uploaded?"Saved to Supabase.":<>
+          {savedLocally&&"Saved on this browser. "}
+          {uploadingId===game.archive.id?"Uploading completed game…":"Upload pending. It will retry automatically while this screen is open."}
+        </>}</p>
+        {!game.uploaded&&<button className="utility" disabled={uploadingId===game.archive.id} onClick={()=>void flush()}>Retry upload</button>}
+        <button className="utility" onClick={download}>Download completed game</button>
+      </div>}
       <p className="small">{BOT_VERSION} · Seed {game.archive.seed} · Power-card rules</p>
     </section>}
   </div>;
