@@ -423,14 +423,16 @@ a {
 }
 
 .lobby-page .primary,
-.lobby-page .secondary {
+.lobby-page .secondary,
+.solo-controls > .utility {
   min-height: 48px;
   border-radius: 9px;
   font: 750 15px / 1 "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
 }
 
-.lobby-page .primary {
+.lobby-page .primary,
+.solo-controls > .utility {
   border: 1px solid light-dark(#855127, #f1bd77);
   background: light-dark(#35233e, #efbc79);
   color: light-dark(#fff7ea, #291c2b);
@@ -498,6 +500,17 @@ a {
 .solo-setup { max-width: 590px; margin: 16px auto; padding: 16px; border: 1px solid #74647e; border-radius: 14px; }
 .solo-setup summary { cursor: pointer; font-weight: bold; }
 .solo-controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.solo-controls > .utility {
+  color-scheme: light dark;
+  flex: 1 0 100%;
+  padding: 12px 18px;
+}
+.solo-controls > .utility:hover { filter: brightness(1.1); }
+.solo-controls > .utility:active { filter: brightness(0.9); }
+.solo-controls > .utility:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
 .solo-controls label, .solo-setup > label { display: grid; gap: 6px; font: 16px/1.5 system-ui; }
 .solo-setup input, .solo-setup select { max-width: 100%; padding: 10px; border: 1px solid #74647e; border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; }
 .solo-boost { display: flex; gap: 8px; align-items: center; margin: 12px 0; font: 16px/1.5 system-ui; }
