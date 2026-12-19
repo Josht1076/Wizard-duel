@@ -123,4 +123,4 @@ If a pair never ties twice, run a separate opening trial after the best-of-three
 
 ---
 
-Version: capped re-bidding playtest candidate; power-card combat with bank-power Delayed and automatic Partial defense. The capped opening is for the next playtest build or tabletop testing; check that an online build uses this rule before playing with this guide. The combat rules use the same power-v2 engine tested in the agent duels.
+Version: capped re-bidding playtest; power-card combat with bank-power Delayed and automatic Partial defense. New online games use capped re-bidding. Previously saved online games may retain the original opening rule. The combat rules use the same power-v2 engine tested in the agent duels.
