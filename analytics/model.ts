@@ -17,7 +17,7 @@ export function filterData(data: Dataset, filters: Filters): Dataset {
   const now = ms(data.captured_at);
   const matches = data.matches.filter(m =>
     ((filters.mode||"human_human")==="all" || (m.match_mode||"human_human")===(filters.mode||"human_human")) &&
-    (filters.version === "all" || m.ruleset_version === (filters.version || "power-v2")) &&
+    (filters.version === "all" || m.ruleset_version === (filters.version || "power-v2-capped")) &&
     (!filters.from || ms(m.created_at) >= ms(filters.from)) &&
     (!filters.to || ms(m.created_at) < ms(filters.to) + 86400000) &&
     (!filters.tester || data.players.some(p => p.match_id === m.id && p.tester_id === filters.tester)) &&

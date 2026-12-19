@@ -36,6 +36,7 @@ export type PublicMatchState = {
   declared_school: string | null;
   pending_bid_a: boolean | null;
   pending_bid_b: boolean | null;
+  opening_tiebreak?: boolean;
   last_result: Record<string, unknown> | null;
   updated_at?: string;
 };

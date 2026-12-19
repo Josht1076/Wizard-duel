@@ -376,7 +376,9 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
           <div>
             <p className="small" style={{ marginBottom: 12 }}>
               Secretly choose one available power. Higher power attacks first.
-              Ties discard both and re-bid.
+              {snap?.match.ruleset_version === "power-v2-capped"
+                ? (me?.discarded_power.length ? "The first bid tied. This is your final bid; another tie is decided by a coin flip." : "Both bids are discarded. A tie allows one re-bid; a second tie is decided by a coin flip.")
+                : "Ties discard both and re-bid."}
             </p>
             {(session.seat === "A" && snap?.state.pending_bid_a) ||
             (session.seat === "B" && snap?.state.pending_bid_b) ? (
@@ -421,6 +423,7 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
 
         {(myRole === "attack" || myRole === "defend") && (
           <div>
+            {snap?.state.opening_tiebreak && snap.state.exchange_number === 1 && <p className="public" role="status">Both bids tied. Coin flip: {snap.state.attacker_seat === session.seat ? "You attack first." : "Your opponent attacks first."} Both bids were spent.</p>}
             {iHaveAdvantage && (
               <div className="public">
                 <p>

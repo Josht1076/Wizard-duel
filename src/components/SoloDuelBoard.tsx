@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { ATTACK_CARDS,DEFENSE_CARDS,SCHOOL_ICONS,formatExchangeFollowups,formatExchangeMath,mathFromPayload,type AttackSpell,type DefenseSpell,type PowerValue } from "@/lib/rules";
-import { actor,botView,canBoost,other,powers,school,step,BOT_VERSION,type Move,type Policy } from "@/lib/solo/game";
+import { actor,botView,canBoost,other,powers,school,step,BOT_VERSION,CAPPED_RULESET,type Move,type Policy } from "@/lib/solo/game";
 import { createArchive,publicArchive,restore,type SavedGame } from "@/lib/solo/archive";
 import { load,save,savedGames,upload } from "@/lib/solo/storage";
 import { newReconnectToken,testerId } from "@/lib/session";
@@ -145,7 +145,8 @@ export function SoloDuelBoard(){
         <p>Your stored damage: {me!.storedDamage} · Next attack bonus: {me!.nextAttackBonus} · Next defense bonus: {me!.nextDefenseBonus}</p>
         <p>Advantage: {state.advantage==="A"?"You":state.advantage==="B"?"AI":"none"}{state.spend?` · ${state.spend.seat==="A"?"You":"AI"} spent it for ${state.spend.action}`:""}</p>
       </div>}
-      {state.phase==="bid"&&<p className="small">Both players secretly bid an available power. Higher power attacks first; both bids are discarded. Ties re-bid.</p>}
+      {state.phase==="bid"&&<p className="small">Both players secretly bid an available power. Higher power attacks first; both bids are discarded. {state.ruleset===CAPPED_RULESET?(state.bidRound===0?"A tie allows one re-bid. A second tie is decided by a coin flip.":"The first bid tied. This is your final bid; another tie is decided by a coin flip."):"Ties re-bid."}</p>}
+      {state.ruleset===CAPPED_RULESET&&state.bidRound===2&&state.exchange===1&&["attack","defend"].includes(state.phase)&&<p className="public" role="status">Both bids tied. Coin flip: {state.attacker==="A"?"You attack first.":"AI attacks first."} Both bids were spent.</p>}
       {humanTurn&&state.phase==="refresh"&&<>
         <p className="small">Spend Advantage to recover discarded power, or keep it for this exchange.</p>
         <div className="power">

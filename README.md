@@ -8,7 +8,7 @@ Requires Node 22.14+.
 
 1. Run `npm ci`.
 2. Copy `.env.local.example` to `.env.local` and fill in the Supabase URL, publishable key, and **server-only service-role key**.
-3. In a separate test Supabase project, apply migrations `001` through `005` in order, or run `supabase/APPLY_IN_SQL_EDITOR.sql` **once on a fresh database**. For a database at migration 003, apply 004 and then 005; at migration 004, apply only `005_solo_games.sql`. The concatenated fresh-install script is not an upgrade/reapply script.
+3. In a separate test Supabase project, apply migrations `001` through `006` in order, or run `supabase/APPLY_IN_SQL_EDITOR.sql` **once on a fresh database**. For an existing database, apply only the outstanding migrations in order. At migration 005, apply only `006_capped_opening.sql`. The concatenated fresh-install script is not an upgrade/reapply script.
 4. Run `npm run dev`; open the game on two separate browsers/devices.
 5. Run `npm run analytics`; open **http://127.0.0.1:4310** on this computer.
 
@@ -26,7 +26,7 @@ The database derives the attack school. The defender sees it in **Inspect**, whi
 
 `wd_get_match_public(room_code)` returns a filtered snapshot. Raw table access and internal helper execution are revoked from player roles. The browser polls the snapshot every four seconds; private tables are not broadcast through Realtime. `/api/resolve` authenticates the seat token, fetches private inputs using server credentials, runs the engine, and applies the result through a server-only RPC. Concurrent resolution is serialized by a match-state lock and cannot apply an exchange twice.
 
-Legacy matches retain their version and cannot submit new power-v2 commands; create a new game after upgrading. New matches have immutable ruleset `power-v2`, engine `power-engine-2`, and event schema 1. Old clients cannot bypass the new command gateway.
+Older `power-v2` matches retain their original bidding rules and can continue. New matches use `power-v2-capped`: a tie spends both cards and permits one re-bid; a second tie spends both cards and the server chooses the first attacker by coin flip. Other legacy versions cannot submit power-card commands. Both power-card versions use engine `power-engine-2` and event schema 1. Old clients cannot bypass the new command gateway.
 
 ## Research records and interpretation
 
@@ -36,7 +36,7 @@ A random browser ID links a tester's games without an account. Another browser, 
 
 Optional automatic telemetry records Inspect opens, visibility/recent-input activity, and bounded action-error codes. It contains no free text and never blocks play. Active time counts 15-second intervals while the page is visible and input occurred within the last minute. It is approximate; missing telemetry does not mean inactivity. Multiple tabs can inflate active time. Client errors and activity are not authoritative game events.
 
-Dashboard filters apply to both metrics and downloads: rules version, date, tester, and match status. By default only power-v2 is included. Terminal draws are separate from decisive wins. Stale means no accepted game action for 24 hours; it does not terminate the game. Game duration begins when the second player joins; decision intervals use server phase-entry timestamps and include network delay and interruptions. Unfinished games are excluded from terminal outcome denominators.
+Dashboard filters apply to both metrics and downloads: rules version, date, tester, and match status. By default only power-v2-capped is included; choose power-v2 to review earlier sessions. Terminal draws are separate from decisive wins. Stale means no accepted game action for 24 hours; it does not terminate the game. Game duration begins when the second player joins; decision intervals use server phase-entry timestamps and include network delay and interruptions. Unfinished games are excluded from terminal outcome denominators.
 
 Learning views compare the early and later halves of a tester's games **within the current filter**. Spell associations are descriptive and selection-biased, not causal balance estimates. Automatic records cannot establish enjoyment, confusion, or deliberate misdirection. Version comparisons must be kept separate.
 
@@ -56,7 +56,7 @@ The suite runs the actual PostgreSQL migrations/RPCs in embedded PostgreSQL (PGl
 
 Before production rollout:
 
-1. Apply the outstanding migrations (004 and/or 005) in a separate Supabase test project and configure server credentials there.
+1. Apply the outstanding migrations (004 through 006) in a separate Supabase test project and configure server credentials there.
 2. Run a two-device game through bidding, refresh, Inspect, Delayed, reconnect, and game completion. Confirm dashboard replay and exports for that match.
 3. Back up the production database; deploy the migration and matching application together during a playtest pause. Existing games should be restarted.
 4. Monitor resolution errors, unfinished/stale games, and replay failures. Keep version cohorts separate. If rollback is needed, restore the database backup and matching app together; do not expose the old public result-application RPC against the corrected database.
@@ -77,7 +77,7 @@ Games resume from their action histories in localStorage. Starting another prese
 
 ### Completed-game uploads
 
-Apply **migration 005** after 004 and deploy the matching server with `SUPABASE_SERVICE_ROLE_KEY`. Completed games automatically POST their action history to `/api/solo/complete`. The server bounds upload size and validates metadata, legal actions, action order, and timestamps, then replays the entire match using the shared rules engine. It derives the winner, final state, and research events itself; submitted health/result fields are never trusted.
+Apply **migration 006** after 005 and deploy the matching server with `SUPABASE_SERVICE_ROLE_KEY`. Completed games automatically POST their action history to `/api/solo/complete`. The server bounds upload size and validates metadata, legal actions, action order, and timestamps, then replays the entire match using the shared rules engine. It derives the winner, final state, and research events itself; submitted health/result fields are never trusted.
 
 The server-only `wd_save_solo` RPC stores the operational match, player states, and ordered research records in one transaction. A random match UUID, private upload token, and payload hash protect retries against duplication, conflicting histories, and overwriting another game. Network or configuration failures retain the local copy and retry every 30 seconds, on reconnection, and when the solo screen is reopened. **Retry upload** is also available. The automatic outbox runs while the solo screen is open; closing the browser pauses retries.
 

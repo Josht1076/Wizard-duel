@@ -95,7 +95,10 @@ describe('PostgreSQL game flow',()=>{
  await expect(db.query(`select wd_track($1,$2,'invalid','inspect_open','{}')`,[randomUUID(),g.match_id])).rejects.toThrow('invalid_token');
  });
  it('handles repeated bid ties, automatic recovery, legacy rejection, and immutable versions',async()=>{
+ // A room created before migration 006 keeps the original opening rule.
+ await db.exec("alter table matches alter column ruleset_version set default 'power-v2'");
  const a=await command(tokenA,'create',{display_name:'A',tester_id:randomUUID()});
+ await db.exec("alter table matches alter column ruleset_version set default 'power-v2-capped'");
  await command(tokenB,'join',{room_code:a.room_code,tester_id:randomUUID()});
  for(let power=1;power<=5;power++){
  await command(tokenA,'bid',{match_id:a.match_id,power});await command(tokenB,'bid',{match_id:a.match_id,power});
@@ -107,6 +110,29 @@ describe('PostgreSQL game flow',()=>{
  await db.query(`insert into match_players(match_id,seat,reconnect_token_hash) values($1,'A',wd_hash_token($2))`,[legacy,tokenA]);
  await db.query(`insert into match_state(match_id,phase) values($1,'bid')`,[legacy]);
  await expect(command(tokenA,'bid',{match_id:legacy,power:1})).rejects.toThrow('legacy_match_start_new_game');
+ });
+ it('caps a new opening after two ties, preserves both discards, and records the authoritative coin once',async()=>{
+ const g=await command(tokenA,'create',{display_name:'A',tester_id:randomUUID()});
+ await command(tokenB,'join',{room_code:g.room_code,tester_id:randomUUID()});
+ const args={match_id:g.match_id};
+ expect(await scalar<string>('select ruleset_version result from matches where id=$1',[g.match_id])).toBe('power-v2-capped');
+ await command(tokenA,'bid',{...args,power:1});await command(tokenB,'bid',{...args,power:1});
+ expect(await scalar<string>('select phase result from match_state where match_id=$1',[g.match_id])).toBe('bid');
+ await expect(command(tokenA,'bid',{...args,power:1})).rejects.toThrow('power_unavailable');
+ await command(tokenA,'bid',{...args,power:3});
+ const id=randomUUID();const result=await command(tokenB,'bid',{...args,power:3},id);
+ expect(await command(tokenB,'bid',{...args,power:3},id)).toEqual(result);
+ const snapshot=await scalar<{state:{phase:string;attacker_seat:'A'|'B';opening_tiebreak:boolean;advantage_seat:null;exchange_number:number};players:{discarded_power:number[]}[]}>('select wd_get_match_public($1) result',[g.room_code]);
+ expect(snapshot.state).toMatchObject({phase:'attack_commit',opening_tiebreak:true,exchange_number:1,advantage_seat:null});
+ expect(['A','B']).toContain(snapshot.state.attacker_seat);
+ expect(snapshot.players.map(p=>p.discarded_power)).toEqual([[1,3],[1,3]]);
+ expect(await scalar<number>(`select count(*)::int result from wd_records where match_id=$1 and kind='bid_tie'`,[g.match_id])).toBe(2);
+ expect(await scalar<string>(`select payload->>'tiebreak' result from wd_records where match_id=$1 and kind='bid_resolved'`,[g.match_id])).toBe('coin');
+ await expect(command(tokenA,'bid',{...args,power:2})).rejects.toThrow('wrong_phase');
+ const first=snapshot.state.attacker_seat==='A'?tokenA:tokenB;
+ await command(first,'commit',{...args,spell:'Full',power:5});
+ await command(first===tokenA?tokenB:tokenA,'commit',{...args,spell:'Full',power:4});
+ await resolve(g.match_id);
  });
  it('finishes seeded legal games and verifies every persisted exchange, including refresh cycles',async()=>{
  let seed=123456789;const rng=(n:number)=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};
@@ -135,7 +161,7 @@ describe('PostgreSQL game flow',()=>{
 
  it('stores replay-validated solo games once with policy metadata, isolated from human games',async()=>{
  const archive=completedSolo(77),game=research(archive);
- const data={winner:game.state.winner,created_at:archive.createdAt,finished_at:game.finishedAt,tester_id:archive.testerId,bot_version:archive.botVersion,
+ const data={winner:game.state.winner,created_at:archive.createdAt,finished_at:game.finishedAt,tester_id:archive.testerId,bot_version:archive.botVersion,ruleset_version:archive.rulesetVersion,
  bot_policy:archive.policy,seed:archive.seed,exchanges:game.state.exchange,attacker:game.state.attacker,last_result:game.state.last,players:game.players,records:game.records};
  const args=[archive.id,'private-upload-token-aaaaaaaaaaaaaaaa',JSON.stringify(data)];
  const saved=await scalar<{status:string}>('select wd_save_solo($1,$2,$3) result',args);expect(saved.status).toBe('saved');
@@ -144,6 +170,7 @@ describe('PostgreSQL game flow',()=>{
  const rows=(await db.query<RecordRow>('select * from wd_records where match_id=$1 order by id',[archive.id])).rows;expect(replay(rows).every(r=>r.ok)).toBe(true);
  const snapshot=await scalar<{matches:{id:string;match_mode:string;bot_version:string}[]}>('select wd_research_snapshot() result');
  expect(snapshot.matches.find(m=>m.id===archive.id)).toMatchObject({match_mode:'human_ai',bot_version:'power-ai-1'});
+ expect(await scalar<string>('select ruleset_version result from matches where id=$1',[archive.id])).toBe('power-v2-capped');
  expect(await scalar<boolean>(`select has_function_privilege('anon','wd_save_solo(uuid,text,jsonb)','execute') result`)).toBe(false);
  await expect(scalar('select wd_save_solo($1,$2,$3) result',[archive.id,'different-private-token-aaaaaaaaaa',JSON.stringify(data)])).rejects.toThrow('solo_id_conflict');
  await expect(scalar('select wd_save_solo($1,$2,$3) result',[archive.id,args[1],JSON.stringify({...data,seed:999})])).rejects.toThrow('solo_id_conflict');
