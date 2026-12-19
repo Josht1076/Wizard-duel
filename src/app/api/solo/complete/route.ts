@@ -16,6 +16,7 @@ export async function POST(request:Request){
     const {data,error}=await sb.rpc("wd_save_solo",{p_match_id:archive.id,p_token:body.uploadToken,p_data:{
       winner:game.state.winner,created_at:archive.createdAt,finished_at:game.finishedAt,tester_id:archive.testerId,
       bot_version:archive.botVersion,bot_policy:archive.policy,seed:archive.seed,exchanges:game.state.exchange,
+      ...(archive.rulesetVersion!=="power-v2"?{ruleset_version:archive.rulesetVersion}:{}),
       attacker:game.state.attacker,last_result:game.state.last,players:game.players,records:game.records,
     }});
     if(error)return Response.json({error:"solo_save_failed"},{status:503});

@@ -2,6 +2,8 @@ import { ATTACK_CARDS, DEFENSE_CARDS, createFreshPlayer, type AttackSpell, type 
 import { resolveBundle } from "../match/resolve";
 
 export const BOT_VERSION = "power-ai-1";
+export const CAPPED_RULESET = "power-v2-capped";
+export type SoloRuleset = "power-v2" | typeof CAPPED_RULESET;
 export type Policy = "planner" | "tactical" | "random";
 export type Move =
   | { kind: "bid"; seat: Seat; power: PowerValue }
@@ -19,12 +21,18 @@ export interface SoloGame {
   spend: { seat: Seat; action: "refresh" | "boost" } | null;
   attack: { spell: AttackSpell; power: PowerValue } | null;
   last: Outcome | null; winner: Seat | "draw" | null;
+  ruleset: SoloRuleset; openingCoin: Seat;
 }
 export const other = (seat: Seat): Seat => seat === "A" ? "B" : "A";
 export const powers = (player: PlayerPublicState) => ([1,2,3,4,5] as PowerValue[]).filter(p => !player.discardedPower.includes(p));
-export function freshGame(): SoloGame {
+export function freshGame(ruleset: SoloRuleset = "power-v2", seed = 0): SoloGame {
+  // A separate deterministic draw makes the solo opening replayable without advancing bot RNG.
+  let coin = (seed ^ 0x1158673b) >>> 0;
+  coin = Math.imul(coin ^ (coin >>> 16), 0x45d9f3b) >>> 0;
+  coin = Math.imul(coin ^ (coin >>> 16), 0x45d9f3b) >>> 0;
+  const openingCoin = ((coin ^ (coin >>> 16)) & 1) === 0 ? "A" : "B";
   return { players: { A: createFreshPlayer("A"), B: createFreshPlayer("B") }, phase:"bid", attacker:"A", exchange:0, bidRound:0,
-    bids:{A:null,B:null}, advantage:null, advantageAtStart:null, spend:null, attack:null, last:null, winner:null };
+    bids:{A:null,B:null}, advantage:null, advantageAtStart:null, spend:null, attack:null, last:null, winner:null,ruleset,openingCoin };
 }
 export function cloneGame(s: SoloGame): SoloGame {
   return { ...s, bids:{...s.bids}, players: { A:{...s.players.A, discardedPower:[...s.players.A.discardedPower]}, B:{...s.players.B,discardedPower:[...s.players.B.discardedPower]} } };
@@ -53,7 +61,9 @@ export function step(s0: SoloGame, move: Move): SoloGame {
       const a=s.bids.A,b=s.bids.B;
       for(const seat of ["A","B"] as const) s.players[seat].discardedPower.push(s.bids[seat]!);
       if(a===b) {
-        s.bidRound++;s.bids={A:null,B:null};
+        s.bidRound++;
+        if(s.ruleset===CAPPED_RULESET && s.bidRound===2){s.attacker=s.openingCoin;begin(s);return s;}
+        s.bids={A:null,B:null};
         for(const seat of ["A","B"] as const) if(!powers(s.players[seat]).length)s.players[seat].discardedPower=[];
       } else { s.attacker=a>b?"A":"B";begin(s); }
     }

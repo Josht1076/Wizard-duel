@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFreshPlayer, resolveExchange } from "./resolve";
-import { formatExchangeMath, mathFromPayload } from "./mathDisplay";
+import { formatExchangeFollowups, formatExchangeMath, mathFromPayload } from "./mathDisplay";
 import type { ExchangeInput } from "./types";
 
 function baseInput(
@@ -40,11 +40,10 @@ describe("formatExchangeMath", () => {
     );
     expect(lines.prevention).toBe("3 base + 3 power → 6 prevention");
     expect(lines.damage).toBe("15 − 6 → 9 damage");
-    expect(lines.retaliation).toBeNull();
     expect(lines.store).toBeNull();
   });
 
-  it("labels Delayed banking and Reversal retaliation", () => {
+  it("labels Delayed banking", () => {
     const delayed = resolveExchange(
       baseInput({
         commit: {
@@ -60,11 +59,13 @@ describe("formatExchangeMath", () => {
     const delayedLines = formatExchangeMath(delayed.math);
     expect(delayedLines.incoming).toBe("0 new (Delayed) → 0 incoming");
     expect(delayedLines.store).toBe("5 power → 5 stored");
+  });
 
+  it("reports Reversal retaliation once with the correct attacker wording", () => {
     const reversal = resolveExchange(
       baseInput({
         commit: {
-          attackSpell: "Full",
+          attackSpell: "Partial",
           attackPower: 2,
           defenseSpell: "Reversal",
           defensePower: 5,
@@ -73,8 +74,11 @@ describe("formatExchangeMath", () => {
         },
       }),
     );
-    expect(formatExchangeMath(reversal.math).retaliation).toBe(
-      "Reversal retal 3",
+    expect(formatExchangeFollowups(reversal.followups,reversal.retaliationToAttacker,"You",true)).toBe(
+      "You lose 3 HP to Reversal. Attacker prepares +1 prevention.",
+    );
+    expect(formatExchangeFollowups(reversal.followups,reversal.retaliationToAttacker,"AI",false)).toBe(
+      "AI loses 3 HP to Reversal. Attacker prepares +1 prevention.",
     );
   });
 

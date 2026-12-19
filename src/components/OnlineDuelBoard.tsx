@@ -5,6 +5,7 @@ import {
   ATTACK_CARDS,
   DEFENSE_CARDS,
   SCHOOL_ICONS,
+  formatExchangeFollowups,
   formatExchangeMath,
   mathFromPayload,
   type PowerValue,
@@ -375,7 +376,9 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
           <div>
             <p className="small" style={{ marginBottom: 12 }}>
               Secretly choose one available power. Higher power attacks first.
-              Ties discard both and re-bid.
+              {snap?.match.ruleset_version === "power-v2-capped"
+                ? (me?.discarded_power.length ? "The first bid tied. This is your final bid; another tie is decided by a coin flip." : "Both bids are discarded. A tie allows one re-bid; a second tie is decided by a coin flip.")
+                : "Ties discard both and re-bid."}
             </p>
             {(session.seat === "A" && snap?.state.pending_bid_a) ||
             (session.seat === "B" && snap?.state.pending_bid_b) ? (
@@ -420,6 +423,7 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
 
         {(myRole === "attack" || myRole === "defend") && (
           <div>
+            {snap?.state.opening_tiebreak && snap.state.exchange_number === 1 && <p className="public" role="status">Both bids tied. Coin flip: {snap.state.attacker_seat === session.seat ? "You attack first." : "Your opponent attacks first."} Both bids were spent.</p>}
             {iHaveAdvantage && (
               <div className="public">
                 <p>
@@ -569,6 +573,12 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
           const adv = last.advantage_after ? nameFor(last.advantage_after as Seat) : "None";
           const math = mathFromPayload(last);
           const lines = math ? formatExchangeMath(math) : null;
+          const followups = formatExchangeFollowups(
+            Array.isArray(last.followups) ? last.followups : [],
+            Number(last.retaliation_to_attacker),
+            atk,
+            atkSeat === session.seat,
+          );
           return (
             <div className="result">
               <div className="public" aria-live="polite">
@@ -581,21 +591,14 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
                   {String(last.defense_power)} · {String(last.prevention)} prevention
                 </p>
                 <p>
-                  {def} loses {String(last.damage_to_defender)} HP.
-                  {last.retaliation_to_attacker
-                    ? ` ${atk} loses ${String(last.retaliation_to_attacker)} HP to Reversal.`
-                    : ""}{" "}
-                  Advantage · {adv}.
-                  {Array.isArray(last.followups)
-                    ? ` ${(last.followups as string[]).join(" ")}`
-                    : ""}
+                  {defSeat === session.seat ? "You lose" : `${def} loses`} {String(last.damage_to_defender)} HP.
+                  {" "}Advantage · {adv}. {followups}
                 </p>
                 {lines && (
                   <div className="math-breakdown" aria-label="Resolution math">
                     <p>{lines.incoming}</p>
                     <p>{lines.prevention}</p>
                     <p>{lines.damage}</p>
-                    {lines.retaliation && <p>{lines.retaliation}</p>}
                     {lines.store && <p>{lines.store}</p>}
                   </div>
                 )}

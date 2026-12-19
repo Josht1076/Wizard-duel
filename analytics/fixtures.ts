@@ -4,7 +4,7 @@ import { resolveBundle } from "../src/lib/match/resolve";
 import type { Dataset,RecordRow,Match } from "./model";
 export function fixture():Dataset {
  const time='2026-11-20T12:00:00.000Z';
- const match=(id:string,status:string,winner:string|null):Match=>({id,status,winner_seat:winner,ruleset_version:'power-v2',engine_version:'power-engine-2',event_schema_version:1,created_at:time,started_at:time,updated_at:time,finished_at:status==='finished'?'2026-11-20T12:05:00.000Z':null});
+ const match=(id:string,status:string,winner:string|null):Match=>({id,status,winner_seat:winner,ruleset_version:'power-v2-capped',engine_version:'power-engine-2',event_schema_version:1,created_at:time,started_at:time,updated_at:time,finished_at:status==='finished'?'2026-11-20T12:05:00.000Z':null});
  const matches=[match('fixture-win','finished','A'),match('fixture-draw','finished','draw'),match('fixture-stale','active',null),{...match('fixture-legacy','finished','B'),ruleset_version:'playtest-1',engine_version:'legacy'}];
  const players=matches.flatMap(m=>['A','B'].map(seat=>({match_id:m.id,seat,tester_id:seat==='A'?'tester-one':'tester-two',health:seat==='A'?12:10})));
  const input:ExchangeInput={attackerSeat:'A',defenderSeat:'B',advantageAtStart:null,attacker:createFreshPlayer('A'),defender:createFreshPlayer('B'),commit:{attackSpell:'Full',attackPower:5,defenseSpell:'Full',defensePower:3,advantageSpend:null,advantageSpendSeat:null}};

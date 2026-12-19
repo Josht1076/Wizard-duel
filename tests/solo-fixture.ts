@@ -4,7 +4,7 @@ import {choose,decisionSeed} from '../src/lib/solo/bot';
 export function completedSolo(seed=7):Archive {
  const start=Date.now()-3600000;
  const archive=createArchive('141643af-585c-45b2-8fea-f07cbb39ae1a','734ef8ac-ebfc-4456-91a0-d9023b45b6df',seed,'random',new Date(start).toISOString());
- let s=freshGame();
+ let s=freshGame(archive.rulesetVersion,seed);
  for(let i=0;i<1000&&s.phase!=='finished';i++){
    const who=s.phase==='bid'?(s.bids.A===null?'A':'B'):actor(s)!;
    const view=s.phase==='reveal'?null:botView(s,who);

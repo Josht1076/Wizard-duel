@@ -15,7 +15,6 @@ export function formatExchangeMath(math: ExchangeMath): {
   incoming: string;
   prevention: string;
   damage: string;
-  retaliation: string | null;
   store: string | null;
 } {
   const { incoming: inc, prevention: prev } = math;
@@ -72,12 +71,21 @@ export function formatExchangeMath(math: ExchangeMath): {
     incoming: `${incomingCore} → ${inc.total} incoming`,
     prevention: `${preventionLine} → ${prev.total} prevention`,
     damage: `${inc.total} − ${prev.total} → ${math.damageToDefender} damage`,
-    retaliation:
-      math.retaliationToAttacker > 0
-        ? `Reversal retal ${math.retaliationToAttacker}`
-        : null,
     store: storeLine,
   };
+}
+
+/** Keep the recorded follow-ups and name the attacker once when Reversal lands. */
+export function formatExchangeFollowups(
+  followups: readonly string[],
+  retaliation: number,
+  attacker: string,
+  isYourAttack: boolean,
+): string {
+  if (!(retaliation > 0)) return followups.join(" ");
+  const recorded = `Attacker loses ${retaliation} HP to Reversal.`;
+  const loss = `${isYourAttack ? "You lose" : `${attacker} loses`} ${retaliation} HP to Reversal.`;
+  return [loss, ...followups.filter(line => line !== recorded)].join(" ");
 }
 
 /** Read math from a resolve payload, including nested replay.result.math. */

@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {actor,botView,freshGame,powers,step,type Move} from '../src/lib/solo/game';
+import {actor,botView,freshGame,powers,step,CAPPED_RULESET,type Move} from '../src/lib/solo/game';
 import {choose,decisionSeed} from '../src/lib/solo/bot';
-import {publicArchive,research,restore,validateArchive} from '../src/lib/solo/archive';
+import {createArchive,publicArchive,research,restore,validateArchive} from '../src/lib/solo/archive';
 import {replay,filterData,type Dataset} from '../analytics/model';
 import {completedSolo,bidState} from './solo-fixture';
 describe('solo game and public-information AI',()=>{
@@ -9,6 +9,22 @@ describe('solo game and public-information AI',()=>{
    let s=freshGame();
    for(const power of [1,2,3,4,5] as const){s=step(s,{kind:'bid',seat:'A',power});expect(botView(s,'B')).not.toHaveProperty('bids');s=step(s,{kind:'bid',seat:'B',power});}
    expect(s.phase).toBe('bid');expect(s.bidRound).toBe(5);expect(powers(s.players.A)).toEqual([1,2,3,4,5]);
+ });
+ it('caps both ties deterministically for new games while preserving old saved bid histories',()=>{
+   const archive=completedSolo();
+   const opening:Move[]=[{kind:'bid',seat:'A',power:1},{kind:'bid',seat:'B',power:1},{kind:'bid',seat:'A',power:3},{kind:'bid',seat:'B',power:3}];
+   const newArchive={...createArchive(archive.id,archive.testerId,7,'random',archive.createdAt),actions:opening.map(move=>({at:archive.createdAt,move}))};
+   const state=restore(validateArchive(newArchive));
+   expect(state).toMatchObject({ruleset:CAPPED_RULESET,phase:'attack',exchange:1,bidRound:2,advantage:null});
+   expect(powers(state.players.A)).toEqual([2,4,5]);expect(powers(state.players.B)).toEqual([2,4,5]);
+   expect(restore(newArchive)).toEqual(state);
+   expect(research(newArchive).records.filter(r=>r.kind==='bid_tie')).toHaveLength(2);
+   expect(research(newArchive).records.find(r=>r.kind==='bid_resolved')?.payload).toMatchObject({bid_a:3,bid_b:3,tiebreak:'coin'});
+   expect(restore(validateArchive({...newArchive,rulesetVersion:'power-v2'})).phase).toBe('bid');
+   const decisive=restore({...newArchive,actions:[...newArchive.actions.slice(0,-1),{at:archive.createdAt,move:{kind:'bid',seat:'B',power:4}}]});
+   expect(decisive).toMatchObject({phase:'attack',attacker:'B',bidRound:1});
+   expect(new Set(Array.from({length:32},(_,seed)=>freshGame(CAPPED_RULESET,seed).openingCoin))).toEqual(new Set(['A','B']));
+   expect(botView(freshGame(CAPPED_RULESET,7),'B')).not.toHaveProperty('openingCoin');
  });
  it('does not mutate prior states or use unavailable power',()=>{
    const before=bidState(),snapshot=JSON.stringify(before);
@@ -64,7 +80,7 @@ describe('solo game and public-information AI',()=>{
    expect(publicArchive({...a,actions:a.actions.slice(0,1)}).actions).toHaveLength(0);
  });
  it('keeps AI cohorts out of the default human dashboard',()=>{
-   const base={status:'finished',engine_version:'power-engine-2',event_schema_version:1,winner_seat:'A',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),finished_at:new Date().toISOString(),ruleset_version:'power-v2'};
+   const base={status:'finished',engine_version:'power-engine-2',event_schema_version:1,winner_seat:'A',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),finished_at:new Date().toISOString(),ruleset_version:CAPPED_RULESET};
    const dataset:Dataset={captured_at:new Date().toISOString(),players:[],records:[],telemetry:[],matches:[{...base,id:'human'},{...base,id:'bot',match_mode:'human_ai'}]};
    expect(filterData(dataset,{}).matches.map(m=>m.id)).toEqual(['human']);
    expect(filterData(dataset,{mode:'human_ai'}).matches.map(m=>m.id)).toEqual(['bot']);

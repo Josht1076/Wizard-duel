@@ -21,6 +21,9 @@ export default function HomePage() {
         <Link className="secondary" href="/solo" style={{ display: "grid", placeItems: "center" }}>
           Play against AI
         </Link>
+        <a className="secondary" href="/playtest-guide.md" download style={{ display: "grid", placeItems: "center" }}>
+          Download player guide
+        </a>
       </div>
     </main>
   );
