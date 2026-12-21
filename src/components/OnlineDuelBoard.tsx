@@ -21,6 +21,7 @@ import {
 } from "@/lib/match/api";
 import type { MatchPublicSnapshot, PublicPlayer } from "@/lib/match/types";
 import type { PlayerSession } from "@/lib/session";
+import { DeclaredSchool } from "./DeclaredSchool";
 
 function availablePower(discarded: PowerValue[]): PowerValue[] {
   return ([1, 2, 3, 4, 5] as PowerValue[]).filter((p) => !discarded.includes(p));
@@ -312,6 +313,10 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
           <p className="public" role="status">Both bids tied. Coin flip: {snap.state.attacker_seat === session.seat ? "You attack first." : "Your opponent attacks first."} Both bids were spent.</p>
         )}
 
+        {myRole === "defend" && snap?.state.declared_school && (
+          <DeclaredSchool school={snap.state.declared_school} />
+        )}
+
         {inspectOpen && me && (
           <div className="public">
             <p>
@@ -325,11 +330,6 @@ export function OnlineDuelBoard({ session }: { session: PlayerSession }) {
                 ).join(" – ") || "none"}
               </strong>
             </p>
-            {snap?.state.declared_school && myRole === "defend" && (
-              <p>
-                Declared school <strong>{snap.state.declared_school}</strong>
-              </p>
-            )}
           </div>
         )}
 

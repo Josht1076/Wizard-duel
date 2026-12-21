@@ -177,6 +177,15 @@ a {
   margin-bottom: 13px;
 }
 
+.duel-shell .declared-school ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.duel-shell .declared-school li + li {
+  margin-top: 6px;
+}
+
 .duel-shell .public p + p {
   margin-top: 4px;
 }

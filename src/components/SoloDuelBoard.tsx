@@ -6,6 +6,7 @@ import { actor,botView,canBoost,other,powers,school,step,BOT_VERSION,CAPPED_RULE
 import { createArchive,publicArchive,restore,type SavedGame } from "@/lib/solo/archive";
 import { load,save,savedGames,upload } from "@/lib/solo/storage";
 import { newReconnectToken,testerId } from "@/lib/session";
+import { DeclaredSchool } from "./DeclaredSchool";
 
 export function SoloDuelBoard(){
   const [game,setGame]=useState<SavedGame|null>(null);
@@ -138,7 +139,7 @@ export function SoloDuelBoard(){
       </div>
       <div className="heading"><h2 aria-live="polite">{state.phase==="finished"?(state.winner==="draw"?"Draw":state.winner==="A"?"You win":"AI wins"):state.phase==="reveal"?"Exchange resolved":state.phase==="bid"?"Choose an opening bid":thinking?"AI is thinking…":humanTurn?(state.phase==="refresh"?"Refresh or keep Advantage":state.phase==="attack"?"Your attack":"Your defense"):"Waiting for AI"}</h2>
       {!["finished","reveal","bid"].includes(state.phase)&&<button className="utility" aria-expanded={inspect} onClick={()=>setInspect(!inspect)}>Inspect</button>}</div>
-      {declaredSchool&&<p className="public" role="status">Declared school <strong>{declaredSchool}</strong></p>}
+      {declaredSchool&&<DeclaredSchool school={declaredSchool}/>}
       {inspect&&<div className="public">
         <p>AI available power: <strong>{powers(opponent!).join(" – ")||"none"}</strong></p>
         <p>AI stored damage: {opponent!.storedDamage} · Next attack bonus: {opponent!.nextAttackBonus} · Next defense bonus: {opponent!.nextDefenseBonus}</p>
